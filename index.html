@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cero Desperdicio | Red Digital de Rescate Alimentario</title>
+  
+  <!-- Tipografía Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Leaflet CSS (Georreferenciación con OpenStreetMap - Sin APIs de pago) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+
+  <!-- Estilos del Proyecto -->
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/responsive.css">
+</head>
+<body>
+
+  <!-- =========================================================================
+       BARRA DE DEMOSTRACIÓN RÁPIDA (Optimizada para la Exposición Académica)
+       ========================================================================= -->
+  <header class="demo-top-bar" id="demo-top-bar">
+    <div class="demo-bar-container">
+      <div class="demo-bar-left">
+        <span class="demo-badge">🎓 MODO DEMO UNIVERSITARIA</span>
+        <div id="demo-current-user-badge">
+          <!-- Inyectado dinámicamente -->
+        </div>
+      </div>
+
+      <div class="demo-bar-center">
+        <label for="demo-user-selector" class="demo-label">Cambiar Perfil:</label>
+        <select id="demo-user-selector" class="demo-select">
+          <optgroup label="Modo Público">
+            <option value="guest:none">🌐 Visitante / Landing</option>
+          </optgroup>
+          <optgroup label="Negocios Donantes">
+            <option value="negocio:neg-1" selected>🥖 Panadería El Trigal</option>
+            <option value="negocio:neg-2">🍲 Restaurante Los Balcones</option>
+            <option value="negocio:neg-3">🛒 Supermercado La Colonia Express</option>
+            <option value="negocio:neg-4">☕ Cafetería Aroma & Canela</option>
+            <option value="negocio:neg-5">🏪 Pulpería Doña Mary</option>
+          </optgroup>
+          <optgroup label="Comedores Comunitarios">
+            <option value="comedor:com-1">👧 Comedor Infantil Esperanza (Nec. Alta)</option>
+            <option value="comedor:com-2">🤝 Comedor Comunitario San José (Nec. Media)</option>
+            <option value="comedor:com-3">🍲 Comedor Comunitario Santa Rosa (Nec. Alta)</option>
+            <option value="comedor:com-4">🌿 Centro Divino Niño (Nec. Baja)</option>
+          </optgroup>
+        </select>
+      </div>
+
+      <div class="demo-bar-right">
+        <button id="demo-guide-btn" class="btn btn-xs btn-outline-light" title="Ver los 10 pasos para la presentación">
+          📋 Guía de Exposición
+        </button>
+        <button id="demo-reset-data-btn" class="btn btn-xs btn-outline-warning" title="Restablecer datos originales de Managua">
+          🔄 Reiniciar Datos
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================================
+       BARRA DE NAVEGACIÓN PRINCIPAL
+       ========================================================================= -->
+  <nav class="main-navbar" id="main-navbar">
+    <div class="nav-container">
+      <div class="nav-brand" onclick="window.appUi.navigate('landing')">
+        <span class="brand-logo-icon">🌱</span>
+        <div class="brand-text">
+          <span class="brand-title">Cero Desperdicio</span>
+          <span class="brand-subtitle">Educación Ambiental & Rescate</span>
+        </div>
+      </div>
+
+      <div class="nav-menu" id="nav-menu">
+        <a href="javascript:void(0)" class="nav-link" data-view="landing" onclick="window.appUi.navigate('landing')">Inicio</a>
+        <a href="javascript:void(0)" class="nav-link" data-view="dashboard-negocio" onclick="window.appUi.navigate('dashboard-negocio')">Negocios</a>
+        <a href="javascript:void(0)" class="nav-link" data-view="dashboard-comedor" onclick="window.appUi.navigate('dashboard-comedor')">Comedores</a>
+        <a href="javascript:void(0)" class="nav-link" data-view="mapa" onclick="window.appUi.navigate('mapa')">Mapa de Rescate</a>
+        <a href="javascript:void(0)" class="nav-link" data-view="impacto" onclick="window.appUi.navigate('impacto')">Impacto Ambiental</a>
+        <a href="javascript:void(0)" class="nav-link" data-view="historial" onclick="window.appUi.navigate('historial')">Historial</a>
+        <a href="javascript:void(0)" class="nav-link" data-view="educacion" onclick="window.appUi.navigate('educacion')">Aprende</a>
+        <a href="javascript:void(0)" class="nav-link" data-view="acerca" onclick="window.appUi.navigate('acerca')">Acerca de</a>
+      </div>
+
+      <div class="nav-auth-box" id="navbar-auth-actions">
+        <!-- Rellenado dinámicamente según sesión -->
+      </div>
+    </div>
+  </nav>
+
+  <!-- =========================================================================
+       CONTENIDO PRINCIPAL (SPA - VISTAS)
+       ========================================================================= -->
+  <main class="main-content-wrapper">
+
+    <!-- 1. VISTA: LANDING PAGE -->
+    <section id="view-landing" class="app-view">
+      <div class="hero-section">
+        <div class="hero-container">
+          <div class="hero-content">
+            <span class="hero-badge">🌿 Proyecto de Educación Ambiental & Economía Circular</span>
+            <h1 class="hero-title">Cero Desperdicio</h1>
+            <p class="hero-subtitle">Conectamos excedentes con quienes pueden aprovecharlos.</p>
+            <p class="hero-description">
+              Una red digital de rescate alimentario que convierte excedentes comerciales en recursos comunitarios antes de que se transformen en residuos.
+            </p>
+            
+            <div class="hero-buttons">
+              <button class="btn btn-primary btn-lg shadow" onclick="window.appState.switchUser('negocio', 'neg-1'); window.appUi.navigate('dashboard-negocio')">
+                🏪 Soy un Negocio Donante
+              </button>
+              <button class="btn btn-secondary btn-lg shadow" onclick="window.appState.switchUser('comedor', 'com-1'); window.appUi.navigate('dashboard-comedor')">
+                🍲 Soy un Comedor Comunitario
+              </button>
+              <button class="btn btn-outline-primary btn-lg" onclick="window.appUi.navigate('mapa')">
+                🗺️ Explorar Mapa de Managua
+              </button>
+            </div>
+
+            <!-- Métricas destacadas en Landing -->
+            <div class="hero-stats-bar">
+              <div class="h-stat-item">
+                <span class="h-stat-num" id="landing-kg-rescued">-- kg</span>
+                <span class="h-stat-lbl">Alimentos recuperados</span>
+              </div>
+              <div class="h-stat-item">
+                <span class="h-stat-num" id="landing-portions">--</span>
+                <span class="h-stat-lbl">Porciones aprovechadas</span>
+              </div>
+              <div class="h-stat-item">
+                <span class="h-stat-num" id="landing-rescues-count">--</span>
+                <span class="h-stat-lbl">Rescates completados</span>
+              </div>
+              <div class="h-stat-item">
+                <span class="h-stat-num" id="landing-businesses-count">--</span>
+                <span class="h-stat-lbl">Negocios participantes</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-visual">
+            <div class="flow-card-preview">
+              <div class="flow-badge">🔄 Flujo Circular de Rescate</div>
+              <div class="flow-mini-step">
+                <span class="step-num">1</span>
+                <div>
+                  <strong>Negocio Donante</strong>
+                  <p>Registra alimento apto con peso y hora límite.</p>
+                </div>
+              </div>
+              <div class="flow-arrow-down">↓</div>
+              <div class="flow-mini-step highlight">
+                <span class="step-num">2</span>
+                <div>
+                  <strong>Sistema Cero Desperdicio</strong>
+                  <p>Georreferenciación & Fórmula de Prioridad (0-100%).</p>
+                </div>
+              </div>
+              <div class="flow-arrow-down">↓</div>
+              <div class="flow-mini-step">
+                <span class="step-num">3</span>
+                <div>
+                  <strong>Comedor Comunitario</strong>
+                  <p>Acepta la donación y retira en ventana de seguridad.</p>
+                </div>
+              </div>
+              <div class="flow-arrow-down">↓</div>
+              <div class="flow-mini-step success">
+                <span class="step-num">4</span>
+                <div>
+                  <strong>Impacto Medido</strong>
+                  <p>Cero residuos en vertedero y actualización ambiental.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sección de Pilares del Proyecto -->
+      <div class="container section-padding">
+        <div class="section-header text-center">
+          <span class="section-tag">Objetivo Ambiental</span>
+          <h2>¿Por qué nace Cero Desperdicio?</h2>
+          <p class="section-subtitle">
+            En Managua, toneladas de alimentos en óptimo estado se descartan diariamente por falta de articulación rápida. Nuestra plataforma cierra esa brecha.
+          </p>
+        </div>
+
+        <div class="cards-grid-3">
+          <div class="feature-box">
+            <div class="f-icon">🥖</div>
+            <h3>1. Rescate Preventivo</h3>
+            <p>Los negocios publican excedentes listos para consumo antes de que caduque su ventana de inocuidad o terminen mezclados con basura.</p>
+          </div>
+          <div class="feature-box">
+            <div class="f-icon">📍</div>
+            <h3>2. Prioridad Georreferenciada</h3>
+            <p>El algoritmo calcula la distancia exacta y pondera la necesidad del comedor, recomendando el destino más eficiente y justo.</p>
+          </div>
+          <div class="feature-box">
+            <div class="f-icon">📊</div>
+            <h3>3. Trazabilidad & Métricas</h3>
+            <p>Cada kilogramo salvado se cuantifica en porciones y reducción de gases de efecto invernadero para sensibilización ecológica.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. VISTA: INICIO DE SESIÓN -->
+    <section id="view-login" class="app-view">
+      <div class="container auth-container">
+        <div class="auth-card">
+          <div class="auth-header text-center">
+            <span class="auth-icon">🔑</span>
+            <h2>Iniciar Sesión</h2>
+            <p class="text-muted">Accede como negocio donante o comedor comunitario</p>
+          </div>
+
+          <form id="form-login" class="auth-form">
+            <div class="form-group">
+              <label for="login-account-select">Selecciona una cuenta de prueba:</label>
+              <select id="login-account-select" class="form-control" required>
+                <optgroup label="Negocios Donantes">
+                  <option value="negocio:neg-1">Panadería El Trigal (Colonia Centroamérica)</option>
+                  <option value="negocio:neg-2">Restaurante Los Balcones (Altamira)</option>
+                  <option value="negocio:neg-3">Supermercado La Colonia Express (Plaza España)</option>
+                  <option value="negocio:neg-4">Cafetería Aroma & Canela (Los Robles)</option>
+                  <option value="negocio:neg-5">Pulpería Doña Mary (Bello Horizonte)</option>
+                </optgroup>
+                <optgroup label="Comedores Comunitarios">
+                  <option value="comedor:com-1">Comedor Infantil Esperanza (Nec. Alta)</option>
+                  <option value="comedor:com-2">Comedor Comunitario San José (Nec. Media)</option>
+                  <option value="comedor:com-3">Comedor Santa Rosa (Nec. Alta)</option>
+                  <option value="comedor:com-4">Centro Divino Niño (Nec. Baja)</option>
+                </optgroup>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>Contraseña:</label>
+              <input type="password" class="form-control" value="••••••••" readonly>
+              <small class="form-hint">Acceso de demostración directo sin clave requerida.</small>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">Ingresar al Sistema</button>
+          </form>
+
+          <div class="auth-footer text-center">
+            <p>¿No tienes cuenta? <a href="javascript:void(0)" onclick="window.appUi.navigate('registro')">Regístrate aquí</a></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. VISTA: REGISTRO -->
+    <section id="view-registro" class="app-view">
+      <div class="container auth-container">
+        <div class="auth-card">
+          <div class="auth-header text-center">
+            <span class="auth-icon">📝</span>
+            <h2>Registro de Usuario</h2>
+            <p class="text-muted">Únete a la red comunitaria de Cero Desperdicio</p>
+          </div>
+
+          <form id="form-registro" class="auth-form">
+            <!-- Selección de tipo de usuario -->
+            <div class="user-type-selector">
+              <label class="type-option">
+                <input type="radio" name="regTipo" value="negocio" checked>
+                <span class="type-card">
+                  <span class="t-icon">🏪</span>
+                  <strong>Negocio Donante</strong>
+                  <small>Restaurante, panadería, pulpería</small>
+                </span>
+              </label>
+              <label class="type-option">
+                <input type="radio" name="regTipo" value="comedor">
+                <span class="type-card">
+                  <span class="t-icon">🍲</span>
+                  <strong>Comedor Comunitario</strong>
+                  <small>Organización social o comedor</small>
+                </span>
+              </label>
+            </div>
+
+            <div class="form-group">
+              <label for="reg-nombre">Nombre de la Organización / Negocio:</label>
+              <input type="text" id="reg-nombre" class="form-control" placeholder="Ej. Panadería San Antonio" required>
+            </div>
+
+            <div class="form-group">
+              <label for="reg-direccion">Dirección en Managua:</label>
+              <input type="text" id="reg-direccion" class="form-control" placeholder="Ej. De la Rotonda El Periodista 2 c. abajo" required>
+            </div>
+
+            <div class="form-group">
+              <label for="reg-telefono">Teléfono de contacto:</label>
+              <input type="text" id="reg-telefono" class="form-control" placeholder="Ej. +505 8899-0011">
+            </div>
+
+            <!-- Campos específicos para Negocio -->
+            <div id="reg-biz-fields">
+              <div class="form-group">
+                <label for="reg-biz-tipo">Tipo de Establecimiento:</label>
+                <select id="reg-biz-tipo" class="form-control">
+                  <option value="Restaurante">Restaurante</option>
+                  <option value="Panadería">Panadería</option>
+                  <option value="Pulpería">Pulpería</option>
+                  <option value="Cafetería">Cafetería</option>
+                  <option value="Supermercado Pequeño">Supermercado Pequeño</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Campos específicos para Comedor -->
+            <div id="reg-dining-fields" style="display: none;">
+              <div class="form-group">
+                <label for="reg-dining-necesidad">Nivel de Necesidad Comunitaria:</label>
+                <select id="reg-dining-necesidad" class="form-control">
+                  <option value="Alta">Alta (Población altamente vulnerable)</option>
+                  <option value="Media" selected>Media</option>
+                  <option value="Baja">Baja</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="reg-dining-cap">Capacidad de recepción estimada (kg):</label>
+                <input type="number" id="reg-dining-cap" class="form-control" value="25" min="5" max="200">
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">Completar Registro</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. VISTA: SELECCIÓN DE TIPO DE USUARIO -->
+    <section id="view-tipo-usuario" class="app-view">
+      <div class="container section-padding text-center">
+        <h2>¿Cómo deseas participar en Cero Desperdicio?</h2>
+        <p class="section-subtitle">Selecciona el rol correspondiente a tu institución</p>
+        
+        <div class="cards-grid-2 max-w-800 mx-auto mt-4">
+          <div class="role-selection-card" onclick="window.appState.switchUser('negocio', 'neg-1'); window.appUi.navigate('dashboard-negocio')">
+            <div class="role-icon">🏪</div>
+            <h3>Negocio Donante</h3>
+            <p>Restaurantes, panaderías, cafeterías y pulperías que desean convertir sus excedentes aptos en impacto comunitario.</p>
+            <ul class="role-benefits-list">
+              <li>✓ Publicar excedentes en minutos</li>
+              <li>✓ Recomendación inteligente de comedores</li>
+              <li>✓ Certificado de impacto ambiental</li>
+            </ul>
+            <button class="btn btn-primary w-100">Acceder como Negocio</button>
+          </div>
+
+          <div class="role-selection-card" onclick="window.appState.switchUser('comedor', 'com-1'); window.appUi.navigate('dashboard-comedor')">
+            <div class="role-icon">🍲</div>
+            <h3>Comedor Comunitario</h3>
+            <p>Comedores y organizaciones sociales que reciben alimentos seguros para alimentar a niños, ancianos y familias.</p>
+            <ul class="role-benefits-list">
+              <li>✓ Visualizar donaciones disponibles en Managua</li>
+              <li>✓ Reservar con un solo clic</li>
+              <li>✓ Registro y trazabilidad de raciones</li>
+            </ul>
+            <button class="btn btn-secondary w-100">Acceder como Comedor</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. VISTA: DASHBOARD DEL NEGOCIO -->
+    <section id="view-dashboard-negocio" class="app-view">
+      <div class="container py-4">
+        <!-- Encabezado del Negocio -->
+        <div id="biz-dashboard-header" class="dashboard-header-card">
+          <!-- Inyectado dinámicamente -->
+        </div>
+
+        <!-- Fila de Métricas del Negocio -->
+        <div class="metrics-grid mt-4" id="biz-metrics-row">
+          <!-- Inyectado dinámicamente -->
+        </div>
+
+        <!-- Listado de Excedentes del Negocio -->
+        <div class="mt-5">
+          <div class="section-title-row">
+            <div>
+              <h3>Tus Publicaciones de Excedentes</h3>
+              <p class="text-muted">Administra el estado de tus donaciones y rescates en curso</p>
+            </div>
+            <button class="btn btn-primary" onclick="window.appUi.navigate('publicar')">
+              + Publicar Nuevo Excedente
+            </button>
+          </div>
+
+          <div id="biz-donations-list" class="mt-3">
+            <!-- Inyectado dinámicamente -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. VISTA: FORMULARIO "PUBLICAR EXCEDENTE" -->
+    <section id="view-publicar" class="app-view">
+      <div class="container max-w-800 py-4">
+        <div class="form-card-container">
+          <div class="form-card-header">
+            <span class="icon">🥖</span>
+            <div>
+              <h2>Publicar Excedente Alimentario</h2>
+              <p class="text-muted">Registra alimentos aptos para consumo antes de que se vuelvan residuo</p>
+            </div>
+          </div>
+
+          <!-- AVISO VISIBLE OBLIGATORIO DE SEGURIDAD ALIMENTARIA (Requisito 11) -->
+          <div class="safety-alert-notice">
+            <div class="safety-alert-icon">🛡️</div>
+            <div class="safety-alert-text">
+              <strong>Aviso de Seguridad e Inocuidad Alimentaria:</strong>
+              <p>“Solo deben publicarse alimentos que todavía sean considerados aptos para consumo y que hayan sido almacenados adecuadamente.”</p>
+            </div>
+          </div>
+
+          <form id="form-publicar-excedente" class="custom-form mt-4">
+            <div class="form-group">
+              <label for="pub-negocio-id">Negocio Donante emisor:</label>
+              <select id="pub-negocio-id" name="negocioId" class="form-control" required>
+                <!-- Opciones dinámicas -->
+              </select>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-md-8">
+                <label for="pub-producto">Nombre del Alimento o Producto:</label>
+                <input type="text" id="pub-producto" name="producto" class="form-control" placeholder="Ej. Pan francés del día y bollos surtidos" required>
+              </div>
+              <div class="form-group col-md-4">
+                <label for="pub-categoria">Categoría:</label>
+                <select id="pub-categoria" name="categoria" class="form-control">
+                  <option value="Panadería">Panadería y Repostería</option>
+                  <option value="Comida Preparada">Comida Preparada</option>
+                  <option value="Frutas y Verduras">Frutas y Verduras</option>
+                  <option value="Lácteos">Lácteos y Derivados</option>
+                  <option value="Abarrotes">Abarrotes Secos</option>
+                  <option value="Bebidas">Bebidas y Jugos</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-md-4">
+                <label for="pub-cantidad">Cantidad / Presentación:</label>
+                <input type="text" id="pub-cantidad" name="cantidad" class="form-control" placeholder="Ej. 40 unidades o 15 viandas" required>
+              </div>
+              <div class="form-group col-md-4">
+                <label for="pub-peso">Peso aproximado (kg):</label>
+                <input type="number" id="pub-peso" name="pesoKg" class="form-control" step="0.1" min="0.5" placeholder="Ej. 8.0" required>
+                <small class="form-hint">Aprox 2 porciones por cada kg.</small>
+              </div>
+              <div class="form-group col-md-4">
+                <label for="pub-hora-limite">Hora Límite de Retiro:</label>
+                <input type="datetime-local" id="pub-hora-limite" name="horaLimite" class="form-control" required>
+                <small class="form-hint">Ventana de rescate antes de expirar.</small>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="pub-descripcion">Descripción y recomendaciones de consumo:</label>
+              <textarea id="pub-descripcion" name="descripcion" class="form-control" rows="3" placeholder="Describe brevemente el estado del producto, empaque, etc."></textarea>
+            </div>
+
+            <!-- Campos simples de inocuidad y manipulación -->
+            <div class="safety-fields-box">
+              <label class="section-sublabel">Condiciones de Inocuidad:</label>
+              <div class="checkbox-options-grid">
+                <label class="check-container">
+                  <input type="checkbox" name="preparadoHoy" checked>
+                  <span>Preparado hoy en nuestras instalaciones</span>
+                </label>
+                <label class="check-container">
+                  <input type="checkbox" name="empacado" checked>
+                  <span>Empacado higiénicamente (bolsa, contenedor, film)</span>
+                </label>
+                <label class="check-container">
+                  <input type="checkbox" name="requiereRefrigeracion">
+                  <span>Requiere refrigeración continua</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="form-buttons-row">
+              <button type="button" class="btn btn-outline-secondary" onclick="window.appUi.navigate('dashboard-negocio')">
+                Cancelar
+              </button>
+              <button type="submit" class="btn btn-primary btn-lg">
+                🚀 Publicar y Buscar Comedores Cercanos
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. VISTA: PÁGINA DE RESULTADOS CON COMEDORES RECOMENDADOS -->
+    <section id="view-recomendaciones" class="app-view">
+      <div class="container py-4">
+        <div id="recommendations-container">
+          <!-- Inyectado dinámicamente con ranking, porcentajes y botón "RECOMENDADO" -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. VISTA: MAPA DE RESCATE -->
+    <section id="view-mapa" class="app-view">
+      <div class="container-fluid map-layout-wrapper">
+        <div class="map-sidebar">
+          <div class="map-sidebar-header">
+            <h3>🗺️ Mapa de Rescate</h3>
+            <p class="text-muted">Georreferenciación en Managua, Nicaragua</p>
+          </div>
+
+          <!-- Filtros de marcadores -->
+          <div class="map-filters-card">
+            <h4>Capas visibles</h4>
+            <label class="map-filter-item">
+              <input type="checkbox" id="map-filter-biz" checked>
+              <span class="color-dot dot-biz"></span> Negocios Donantes
+            </label>
+            <label class="map-filter-item">
+              <input type="checkbox" id="map-filter-dining" checked>
+              <span class="color-dot dot-dining"></span> Comedores Comunitarios
+            </label>
+            <label class="map-filter-item">
+              <input type="checkbox" id="map-filter-surplus" checked>
+              <span class="color-dot dot-surplus"></span> Excedentes Disponibles
+            </label>
+          </div>
+
+          <div class="map-info-box">
+            <strong>💡 Distancias e Inocuidad:</strong>
+            <p>La georreferenciación permite a los negocios priorizar los comedores más próximos, reduciendo traslados y asegurando el consumo fresco.</p>
+          </div>
+        </div>
+
+        <div class="map-viewport-wrapper">
+          <div id="rescue-map" class="rescue-map-element"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. VISTA: DASHBOARD DEL COMEDOR -->
+    <section id="view-dashboard-comedor" class="app-view">
+      <div class="container py-4">
+        <!-- Banner del Comedor -->
+        <div id="dining-dashboard-header" class="dashboard-header-card">
+          <!-- Inyectado dinámicamente -->
+        </div>
+
+        <!-- Fila de Métricas del Comedor -->
+        <div class="metrics-grid mt-4" id="dining-metrics-row">
+          <!-- Inyectado dinámicamente -->
+        </div>
+
+        <!-- 1. Excedentes Disponibles para Aceptar -->
+        <div class="mt-5">
+          <div class="section-title-row">
+            <div>
+              <h3>✨ Excedentes Disponibles en Managua</h3>
+              <p class="text-muted">Alimentos aptos reportados por comercios cercanos listos para rescate</p>
+            </div>
+            <button class="btn btn-outline-primary btn-sm" onclick="window.appUi.navigate('mapa')">
+              Ver en Mapa
+            </button>
+          </div>
+          <div id="dining-available-surplus-list" class="mt-3">
+            <!-- Inyectado dinámicamente -->
+          </div>
+        </div>
+
+        <!-- 2. Mis Donaciones Aceptadas / En Curso -->
+        <div class="mt-5">
+          <div class="section-title-row">
+            <div>
+              <h3>📦 Mis Donaciones y Recepciones</h3>
+              <p class="text-muted">Historial de rescates coordinados por este comedor</p>
+            </div>
+          </div>
+          <div id="dining-my-donations-list" class="mt-3">
+            <!-- Inyectado dinámicamente -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11. VISTA: HISTORIAL DE DONACIONES -->
+    <section id="view-historial" class="app-view">
+      <div class="container py-4">
+        <div class="section-header">
+          <h2>📂 Historial Completo de Donaciones</h2>
+          <p class="section-subtitle">Trazabilidad de todos los lotes registrados y su ciclo de vida</p>
+        </div>
+
+        <!-- Filtros de búsqueda -->
+        <div class="history-filter-bar">
+          <div class="filter-group">
+            <label for="history-search-input">Buscar por producto, negocio o comedor:</label>
+            <input type="text" id="history-search-input" class="form-control" placeholder="Escribe para filtrar...">
+          </div>
+          <div class="filter-group">
+            <label for="history-status-filter">Filtrar por Estado:</label>
+            <select id="history-status-filter" class="form-control">
+              <option value="todos">Todos los estados</option>
+              <option value="disponible">Disponible</option>
+              <option value="reservado">Reservado</option>
+              <option value="entregado">Entregado</option>
+              <option value="completado">Completado</option>
+              <option value="expirada">Expirada</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="history-table-container" class="mt-4">
+          <!-- Inyectado dinámicamente -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 12. VISTA: DASHBOARD DE IMPACTO AMBIENTAL -->
+    <section id="view-impacto" class="app-view">
+      <div class="container py-4">
+        <div class="section-header text-center">
+          <span class="section-tag">Educación Ambiental & Métricas</span>
+          <h2>Dashboard de Impacto Ambiental Acumulado</h2>
+          <p class="section-subtitle">
+            Cada kilogramo rescatado evita la degradación anaeróbica en vertederos y apoya la seguridad alimentaria en Managua.
+          </p>
+        </div>
+
+        <!-- Gran cuadrícula de indicadores ambientales -->
+        <div class="impact-stats-grid mt-4">
+          <div class="impact-stat-card border-green">
+            <span class="icon">⚖️</span>
+            <div class="data">
+              <h3 id="impact-total-kg">-- kg</h3>
+              <p>Alimentos recuperados</p>
+            </div>
+          </div>
+
+          <div class="impact-stat-card border-amber">
+            <span class="icon">🍽️</span>
+            <div class="data">
+              <h3 id="impact-portions">--</h3>
+              <p>Porciones aprovechadas</p>
+              <small class="text-muted">(Estimación: 1 kg ~ 2 porciones)</small>
+            </div>
+          </div>
+
+          <div class="impact-stat-card border-teal">
+            <span class="icon">🤝</span>
+            <div class="data">
+              <h3 id="impact-total-rescues">--</h3>
+              <p>Rescates completados</p>
+            </div>
+          </div>
+
+          <div class="impact-stat-card border-blue">
+            <span class="icon">🚯</span>
+            <div class="data">
+              <h3 id="impact-diverted-waste">-- kg</h3>
+              <p>Desviados de vertederos</p>
+            </div>
+          </div>
+
+          <div class="impact-stat-card border-purple">
+            <span class="icon">☁️</span>
+            <div class="data">
+              <h3 id="impact-co2-avoided">-- kg CO₂e</h3>
+              <p>Emisiones de CO₂ evitadas</p>
+              <small class="text-muted">(Aprox. 2.5 kg CO₂e por kg rescatado)</small>
+            </div>
+          </div>
+
+          <div class="impact-stat-card border-indigo">
+            <span class="icon">💧</span>
+            <div class="data">
+              <h3 id="impact-water-saved">-- L</h3>
+              <p>Agua virtual preservada</p>
+              <small class="text-muted">(Aprox. 1,200 L por kg producido)</small>
+            </div>
+          </div>
+        </div>
+
+        <!-- Red Comunitaria de Managua -->
+        <div class="community-impact-summary mt-5">
+          <div class="row-flex">
+            <div class="c-box">
+              <span class="num" id="impact-businesses-count">--</span>
+              <span class="lbl">Negocios donantes participantes</span>
+            </div>
+            <div class="c-box">
+              <span class="num" id="impact-dining-count">--</span>
+              <span class="lbl">Comedores comunitarios beneficiados</span>
+            </div>
+          </div>
+
+          <div class="mt-4">
+            <h4>Distribución de Publicaciones por Estado:</h4>
+            <div id="impact-distribution-bar">
+              <!-- Inyectado dinámicamente -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 13. VISTA: SECCIÓN DE EDUCACIÓN AMBIENTAL ("Aprende mientras rescatas") -->
+    <section id="view-educacion" class="app-view">
+      <div class="container py-4">
+        <div class="section-header text-center">
+          <span class="section-tag">Educación para el Desarrollo Sostenible</span>
+          <h2>Aprende mientras rescatas</h2>
+          <p class="section-subtitle">
+            Conceptos clave sobre economía circular, desperdicio de recursos e inocuidad alimentaria.
+          </p>
+        </div>
+
+        <!-- 6 Tarjetas Educativas (Requisito 10) -->
+        <div id="education-cards-grid" class="cards-grid-3 mt-4">
+          <!-- Inyectado dinámicamente desde config.js -->
+        </div>
+
+        <!-- Banner de Objetivos de Desarrollo Sostenible (ODS) -->
+        <div class="ods-banner mt-5">
+          <div class="ods-badge-item">
+            <span class="ods-num">2</span>
+            <div>
+              <strong>Hambre Cero</strong>
+              <p>Canalizar comida nutritiva a comunidades vulnerables.</p>
+            </div>
+          </div>
+          <div class="ods-badge-item">
+            <span class="ods-num">12</span>
+            <div>
+              <strong>Producción y Consumo Responsable</strong>
+              <p>Meta 12.3: Reducir a la mitad el desperdicio al 2030.</p>
+            </div>
+          </div>
+          <div class="ods-badge-item">
+            <span class="ods-num">13</span>
+            <div>
+              <strong>Acción por el Clima</strong>
+              <p>Evitar la descomposición y generación de gas metano.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 14. VISTA: ACERCA DEL PROYECTO -->
+    <section id="view-acerca" class="app-view">
+      <div class="container py-4 max-w-900">
+        <div class="about-card-wrapper">
+          <div class="about-hero text-center">
+            <span class="about-tag">Cero Desperdicio</span>
+            <h1>Acerca del Proyecto</h1>
+            <p class="lead">Propuesta de sistema digital de rescate alimentario y georreferenciación para la asignatura de Educación Ambiental.</p>
+          </div>
+
+          <div class="about-section">
+            <h3>1. El Problema</h3>
+            <p>
+              En Managua, restaurantes, panaderías, pulperías y comercios desechan a diario excedentes aptos para consumo humano debido a la falta de canales ágiles de contacto con organizaciones sociales. Esto satura vertederos, emite gases de efecto invernadero y desaprovecha recursos vitales como agua, suelo y energía.
+            </p>
+          </div>
+
+          <div class="about-section">
+            <h3>2. La Solución Propuesta</h3>
+            <p>
+              Cero Desperdicio articula la oferta de excedentes con la demanda de comedores mediante georreferenciación abierta (Leaflet + OpenStreetMap) y un algoritmo multicriterio transparente de asignación con ventana de tiempo segura.
+            </p>
+          </div>
+
+          <div class="about-section">
+            <h3>3. Fórmula del Sistema de Prioridad (0 a 100%)</h3>
+            <div class="formula-box">
+              <code>Puntaje = Distancia(40%) + Necesidad(30%) + Capacidad(20%) + Ventana(10%)</code>
+            </div>
+            <ul>
+              <li><strong>Distancia (Máx 40 pts):</strong> Calculada con fórmula de Haversine. A menor distancia, mayor frescura y menos emisiones de traslado.</li>
+              <li><strong>Necesidad (Máx 30 pts):</strong> Alta = 30 pts, Media = 20 pts, Baja = 10 pts según vulnerabilidad de la población atendida.</li>
+              <li><strong>Capacidad (Máx 20 pts):</strong> Verifica si el comedor tiene espacio en kilogramos para recibir el lote ofrecido.</li>
+              <li><strong>Ventana de Rescate (Máx 10 pts):</strong> Premia la disponibilidad de tiempo antes de la hora límite de vencimiento.</li>
+            </ul>
+          </div>
+
+          <div class="about-section">
+            <h3>4. Arquitectura del Prototipo</h3>
+            <p>
+              Diseñado para máxima portabilidad y facilidad de ejecución: HTML5, CSS3 moderno con variables de tema, JavaScript ES6+, Leaflet, OpenStreetMap y almacenamiento reactivo en <code>localStorage</code>. No requiere instalación de bases de datos pesadas ni llaves pagadas de API.
+            </p>
+          </div>
+
+          <div class="about-footer text-center">
+            <p class="text-muted">Desarrollado para fines académicos universitarios &bull; Managua, Nicaragua</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- =========================================================================
+       MODAL GENÉRICO REUTILIZABLE (Detalles, Desgloses, Guía de Exposición)
+       ========================================================================= -->
+  <div id="app-modal-generic" class="modal-overlay" style="display: none;">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-generic-title" class="modal-title">Detalles</h3>
+        <button class="modal-close-btn" onclick="window.appUi.closeModal()">&times;</button>
+      </div>
+      <div id="modal-generic-body" class="modal-body">
+        <!-- Inyectado dinámicamente -->
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline-secondary" onclick="window.appUi.closeModal()">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       CONTENEDOR DE NOTIFICACIONES TOAST
+       ========================================================================= -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- =========================================================================
+       SCRIPTS DE LA APLICACIÓN (En orden estricto de dependencias)
+       ========================================================================= -->
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- Lógica modular de Cero Desperdicio -->
+  <script src="js/config.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/algorithm.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/app.js"></script>
+
+</body>
+</html>

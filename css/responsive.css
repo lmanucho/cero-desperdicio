@@ -1,0 +1,192 @@
+/* ==========================================================================
+   CERO DESPERDICIO - Estilos Responsive (Móvil, Tablet y Escritorio)
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .hero-container {
+    grid-template-columns: 1fr;
+    gap: 2.5rem;
+  }
+
+  .hero-visual {
+    max-width: 500px;
+    margin: 0 auto;
+  }
+
+  .metrics-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .impact-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .cards-grid-3 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .ods-banner {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .demo-bar-container {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .demo-bar-right {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .main-navbar {
+    top: 76px;
+  }
+
+  .nav-container {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .nav-menu {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    white-space: nowrap;
+  }
+
+  .hero-title {
+    font-size: 2.4rem;
+  }
+
+  .hero-stats-bar {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1rem;
+  }
+
+  .cards-grid-2, .cards-grid-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .metrics-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .impact-stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .col-md-4, .col-md-8 {
+    flex: 1 1 100%;
+  }
+
+  /* Vista de Mapa en Móvil */
+  .map-layout-wrapper {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .map-sidebar {
+    width: 100%;
+    height: auto;
+    max-height: 250px;
+    border-right: none;
+    border-bottom: 1px solid var(--neutral-200);
+  }
+
+  .rescue-map-element {
+    height: 450px;
+  }
+
+  .rank-card-main {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .rank-score-box {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 0.75rem;
+    border-top: 1px dashed var(--neutral-200);
+  }
+
+  .rank-card-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .rank-btn-actions {
+    width: 100%;
+  }
+
+  .rank-btn-actions .btn {
+    flex: 1;
+  }
+
+  .detail-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .countdown-big-badge {
+    text-align: left;
+    width: 100%;
+  }
+
+  .row-flex {
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .form-card-container {
+    padding: 1.5rem;
+  }
+
+  .about-card-wrapper {
+    padding: 1.5rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero-title {
+    font-size: 2rem;
+  }
+
+  .hero-buttons {
+    flex-direction: column;
+  }
+
+  .hero-buttons .btn {
+    width: 100%;
+  }
+
+  .hero-stats-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .donations-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .user-type-selector {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-card {
+    padding: 1.5rem;
+  }
+
+  .modal-dialog {
+    max-height: 95vh;
+  }
+
+  .modal-header, .modal-body, .modal-footer {
+    padding: 1rem;
+  }
+}
