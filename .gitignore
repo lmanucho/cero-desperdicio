@@ -20,3 +20,6 @@ $RECYCLE.BIN/
 # Logs y temporales
 *.log
 *.tmp
+
+# Archivos temporales de Word
+~$*.docx
