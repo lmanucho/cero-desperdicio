@@ -32,11 +32,12 @@ class RescueMap {
       zoomControl: true
     });
 
-    // Capa base libre de OpenStreetMap (sin API Keys pagadas)
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contribuyentes | Cero Desperdicio',
-      maxZoom: 18
-    }).addTo(this.map);
+    // Capa base con datos de OpenStreetMap (gratuita, sin API Keys).
+    // NOTA: Los servidores oficiales tile.openstreetmap.org bloquean (403) las
+    // solicitudes sin cabecera "Referer", como ocurre al abrir index.html con
+    // doble clic (file://). Por eso usamos CARTO Voyager (mismos datos de OSM)
+    // y, si fallara, se cambia automáticamente a un proveedor alternativo.
+    this.addBaseLayer();
 
     this.markersLayer = L.layerGroup().addTo(this.map);
     this.linesLayer = L.layerGroup().addTo(this.map);
@@ -47,6 +48,69 @@ class RescueMap {
     setTimeout(() => {
       if (this.map) this.map.invalidateSize();
     }, 250);
+  }
+
+  // Proveedores de mapa base gratuitos (todos basados en datos de OpenStreetMap)
+  getTileProviders() {
+    const osmCredit = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contribuyentes';
+    return [
+      {
+        name: 'CARTO Voyager',
+        url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+        options: {
+          attribution: `${osmCredit} &copy; <a href="https://carto.com/attributions">CARTO</a> | Cero Desperdicio`,
+          subdomains: 'abcd',
+          maxZoom: 19
+        }
+      },
+      {
+        name: 'Esri World Street Map',
+        url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+        options: {
+          attribution: 'Tiles &copy; Esri &mdash; Fuentes: Esri, HERE, Garmin, &copy; OpenStreetMap contribuyentes | Cero Desperdicio',
+          maxZoom: 19
+        }
+      },
+      {
+        name: 'OpenStreetMap',
+        url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        options: {
+          attribution: `${osmCredit} | Cero Desperdicio`,
+          maxZoom: 19,
+          referrerPolicy: 'strict-origin-when-cross-origin'
+        }
+      }
+    ];
+  }
+
+  // Agrega la capa base y cambia al siguiente proveedor si hay errores de carga
+  addBaseLayer(index = 0) {
+    const providers = this.getTileProviders();
+    if (index >= providers.length || !this.map) return;
+
+    if (this.baseLayer) {
+      this.map.removeLayer(this.baseLayer);
+    }
+
+    const provider = providers[index];
+    let errorCount = 0;
+    let loadedCount = 0;
+
+    this.baseLayer = L.tileLayer(provider.url, provider.options);
+
+    this.baseLayer.on('tileload', () => { loadedCount++; });
+    this.baseLayer.on('tileerror', () => {
+      errorCount++;
+      // Si fallan varias teselas sin que ninguna cargue, probar el siguiente proveedor
+      if (errorCount >= 4 && loadedCount === 0) {
+        this.baseLayer.off();
+        console.warn(`Mapa base "${provider.name}" no disponible. Probando alternativa...`);
+        this.addBaseLayer(index + 1);
+      }
+    });
+
+    this.baseLayer.addTo(this.map);
+    this.baseLayer.bringToBack();
   }
 
   // Generador de iconos HTML con diseño moderno y colores ambientales

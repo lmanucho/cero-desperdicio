@@ -30,7 +30,7 @@ Educacion Ambiental/
 │   ├── config.js            # Semilla de datos (5 negocios, 4 comedores en Managua, 8 donaciones)
 │   ├── state.js             # Gestor reactivo de estado con persistencia en localStorage
 │   ├── algorithm.js         # Algoritmo de prioridad multicriterio (0-100%) y distancia Haversine
-│   ├── map.js               # Integración de Leaflet + OpenStreetMap con pines dinámicos
+│   ├── map.js               # Leaflet + datos OpenStreetMap (teselas CARTO con respaldo Esri/OSM)
 │   ├── ui.js                # Enrutador de vistas (SPA), renderizadores DOM, modales y avisos
 │   └── app.js               # Inicializador de eventos, barra de demo y formularios
 │
