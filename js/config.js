@@ -287,6 +287,8 @@ const APP_CONFIG = {
       horaPublicacion: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
       horaLimite: new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString(),
       estado: 'Reservado',
+      capacidadDescontada: true,
+      capacidadDescontadaKg: 5.5,
       historialEstados: [
         { estado: 'Disponible', fecha: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(), nota: 'Publicación creada' },
         { estado: 'Reservado', fecha: new Date(Date.now() - 30 * 60 * 1000).toISOString(), nota: 'Aceptado por Comedor Infantil Esperanza' }

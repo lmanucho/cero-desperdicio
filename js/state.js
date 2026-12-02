@@ -21,8 +21,43 @@ class StateManager {
     if (!localStorage.getItem(STORAGE_KEYS.BUSINESSES)) {
       this.resetToDefaults();
     } else {
+      this.migrateLegacyData();
       // Verificar expiraciones de ventanas de rescate al cargar
       this.checkExpirations();
+    }
+  }
+
+  migrateLegacyData() {
+    let diningChanged = false;
+    const diningRooms = this.getDiningRooms().map(d => {
+      const updated = { ...d };
+      if (typeof updated.activo === 'undefined') {
+        updated.activo = true;
+        diningChanged = true;
+      }
+      const cap = parseFloat(updated.capacidadDisponibleKg);
+      if (isNaN(cap) || cap < 0) {
+        updated.capacidadDisponibleKg = 0;
+        diningChanged = true;
+      }
+      return updated;
+    });
+    if (diningChanged) {
+      localStorage.setItem(STORAGE_KEYS.DINING_ROOMS, JSON.stringify(diningRooms));
+    }
+
+    let donChanged = false;
+    const donations = this.getDonations().map(don => {
+      const updated = { ...don };
+      if (updated.estado === 'Reservado' && typeof updated.capacidadDescontada === 'undefined') {
+        updated.capacidadDescontada = true;
+        updated.capacidadDescontadaKg = parseFloat(updated.pesoKg) || 0;
+        donChanged = true;
+      }
+      return updated;
+    });
+    if (donChanged) {
+      localStorage.setItem(STORAGE_KEYS.DONATIONS, JSON.stringify(donations));
     }
   }
 
@@ -153,6 +188,7 @@ class StateManager {
       direccion: data.direccion || 'Managua, Nicaragua',
       lat: parseFloat(data.lat) || 12.1250,
       lng: parseFloat(data.lng) || -86.2550,
+      ubicacionAproximada: Boolean(data.ubicacionAproximada),
       icono: data.tipo === 'Panadería' ? '🥖' : (data.tipo === 'Supermercado' ? '🛒' : '🍲'),
       resumen: data.resumen || 'Establecimiento donante comprometido con la reducción de residuos.',
       foto: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=600&auto=format&fit=crop&q=80'
@@ -173,9 +209,11 @@ class StateManager {
       direccion: data.direccion || 'Managua, Nicaragua',
       lat: parseFloat(data.lat) || 12.1350,
       lng: parseFloat(data.lng) || -86.2450,
+      ubicacionAproximada: Boolean(data.ubicacionAproximada),
+      activo: true,
       necesidad: data.necesidad || 'Media',
       capacidadMaxKg: parseFloat(data.capacidadMaxKg) || 30,
-      capacidadDisponibleKg: parseFloat(data.capacidadDisponibleKg) || 20,
+      capacidadDisponibleKg: Math.max(0, parseFloat(data.capacidadDisponibleKg) || 20),
       beneficiariosDiarios: parseInt(data.beneficiariosDiarios) || 60,
       poblacion: data.poblacion || 'Familias de la comunidad',
       horarioAtencion: data.horarioAtencion || '11:00 AM - 3:00 PM',
@@ -230,15 +268,139 @@ class StateManager {
     return newDonation;
   }
 
+  // Reservar donación descontando capacidad real del comedor (idempotente, sin dobles descuentos)
+  reserveDonation(donationId, diningRoomId, customNote = null) {
+    this.checkExpirations();
+
+    const donations = this.getDonations();
+    const diningRooms = this.getDiningRooms();
+    const donIdx = donations.findIndex(d => d.id === donationId);
+    const roomIdx = diningRooms.findIndex(r => r.id === diningRoomId);
+
+    if (donIdx === -1) {
+      return { ok: false, error: 'Donación no encontrada.' };
+    }
+    if (roomIdx === -1) {
+      return { ok: false, error: 'Comedor comunitario no encontrado.' };
+    }
+
+    const don = donations[donIdx];
+    const room = diningRooms[roomIdx];
+
+    if (don.estado !== 'Disponible') {
+      return { ok: false, error: `Esta donación ya no está disponible (estado actual: ${don.estado}).` };
+    }
+
+    if (new Date() > new Date(don.horaLimite)) {
+      this.checkExpirations();
+      return { ok: false, error: 'La ventana de rescate de esta donación ya expiró.' };
+    }
+
+    if (room.activo === false) {
+      return { ok: false, error: 'Este comedor comunitario no se encuentra activo.' };
+    }
+
+    const peso = parseFloat(don.pesoKg) || 0;
+    const capActual = parseFloat(room.capacidadDisponibleKg) || 0;
+
+    if (capActual < peso) {
+      return {
+        ok: false,
+        error: `Capacidad insuficiente: ${room.nombre} tiene ${capActual} kg disponibles y la donación pesa ${peso} kg.`
+      };
+    }
+
+    // Descontar capacidad solo una vez
+    if (!don.capacidadDescontada) {
+      room.capacidadDisponibleKg = Math.max(0, Math.round((capActual - peso) * 10) / 10);
+      don.capacidadDescontada = true;
+      don.capacidadDescontadaKg = peso;
+    }
+
+    don.estado = 'Reservado';
+    don.comedorId = diningRoomId;
+    if (!don.historialEstados) don.historialEstados = [];
+    don.historialEstados.push({
+      estado: 'Reservado',
+      fecha: new Date().toISOString(),
+      nota: customNote || `Reservada por ${room.nombre}. Capacidad descontada: ${peso} kg (restante: ${room.capacidadDisponibleKg} kg).`
+    });
+
+    diningRooms[roomIdx] = room;
+    donations[donIdx] = don;
+    localStorage.setItem(STORAGE_KEYS.DINING_ROOMS, JSON.stringify(diningRooms));
+    localStorage.setItem(STORAGE_KEYS.DONATIONS, JSON.stringify(donations));
+    this.notifySubscribers('donation_status_changed', don);
+    return { ok: true, donation: don, diningRoom: room };
+  }
+
+  // Cancelar una reserva y devolver la capacidad al comedor
+  cancelReservation(donationId, reason = 'Reserva cancelada') {
+    const donations = this.getDonations();
+    const diningRooms = this.getDiningRooms();
+    const donIdx = donations.findIndex(d => d.id === donationId);
+    if (donIdx === -1) return { ok: false, error: 'Donación no encontrada.' };
+
+    const don = donations[donIdx];
+    if (don.estado !== 'Reservado') {
+      return { ok: false, error: 'Solo se pueden cancelar donaciones en estado Reservado.' };
+    }
+
+    if (don.capacidadDescontada && don.comedorId) {
+      const roomIdx = diningRooms.findIndex(r => r.id === don.comedorId);
+      if (roomIdx !== -1) {
+        const devuelto = parseFloat(don.capacidadDescontadaKg || don.pesoKg) || 0;
+        const capActual = parseFloat(diningRooms[roomIdx].capacidadDisponibleKg) || 0;
+        diningRooms[roomIdx].capacidadDisponibleKg = Math.round((capActual + devuelto) * 10) / 10;
+      }
+      don.capacidadDescontada = false;
+      don.capacidadDescontadaKg = 0;
+    }
+
+    don.estado = 'Disponible';
+    don.comedorId = null;
+    if (!don.historialEstados) don.historialEstados = [];
+    don.historialEstados.push({
+      estado: 'Disponible',
+      fecha: new Date().toISOString(),
+      nota: `${reason}. Capacidad devuelta al comedor.`
+    });
+
+    donations[donIdx] = don;
+    localStorage.setItem(STORAGE_KEYS.DINING_ROOMS, JSON.stringify(diningRooms));
+    localStorage.setItem(STORAGE_KEYS.DONATIONS, JSON.stringify(donations));
+    this.checkExpirations();
+    this.notifySubscribers('donation_status_changed', don);
+    return { ok: true, donation: don };
+  }
+
   // Cambiar estado de donación en el flujo paso a paso
   updateDonationStatus(donationId, nuevoEstado, extraData = {}) {
+    if (nuevoEstado === 'Reservado') {
+      const res = this.reserveDonation(donationId, extraData.comedorId, extraData.nota);
+      return res.ok ? res.donation : null;
+    }
+
+    this.checkExpirations();
+
     const list = this.getDonations();
     const index = list.findIndex(d => d.id === donationId);
     if (index === -1) return null;
 
     const don = list[index];
-    const now = new Date().toISOString();
 
+    // Impedir avanzar una donación expirada o completada
+    if (don.estado === 'Expirada') {
+      return null;
+    }
+    if (nuevoEstado === 'Entregado' && don.estado !== 'Reservado') {
+      return null;
+    }
+    if (nuevoEstado === 'Completado' && don.estado !== 'Entregado') {
+      return null;
+    }
+
+    const now = new Date().toISOString();
     don.estado = nuevoEstado;
 
     if (extraData.comedorId) {
@@ -248,7 +410,6 @@ class StateManager {
     if (!don.historialEstados) don.historialEstados = [];
     
     let defaultNota = `Estado actualizado a ${nuevoEstado}`;
-    if (nuevoEstado === 'Reservado') defaultNota = `Aceptada y reservada por comedor`;
     if (nuevoEstado === 'Entregado') defaultNota = `El negocio donante confirmó el despacho físico`;
     if (nuevoEstado === 'Completado') defaultNota = `El comedor confirmó recepción íntegra. ¡Rescate completado!`;
     if (nuevoEstado === 'Expirada') defaultNota = `Expiró por superar la ventana límite de rescate`;
@@ -265,28 +426,50 @@ class StateManager {
     return don;
   }
 
-  // Comprobar expiraciones de la ventana de rescate
+  // Comprobar expiraciones de la ventana de rescate (Disponible y Reservado)
   checkExpirations() {
     const list = this.getDonations();
+    const diningRooms = this.getDiningRooms();
     const now = new Date();
     let hasChanges = false;
+    let diningChanged = false;
 
     list.forEach(don => {
-      if (don.estado === 'Disponible') {
+      if (don.estado === 'Disponible' || don.estado === 'Reservado') {
         const limitDate = new Date(don.horaLimite);
         if (now > limitDate) {
+          const wasReserved = don.estado === 'Reservado';
+          let notaExp = 'Expiró automáticamente al superarse la hora límite de rescate.';
+
+          // Si estaba reservada, liberar la capacidad descontada al comedor
+          if (wasReserved && don.capacidadDescontada && don.comedorId) {
+            const roomIdx = diningRooms.findIndex(r => r.id === don.comedorId);
+            const pesoDevuelto = parseFloat(don.capacidadDescontadaKg || don.pesoKg) || 0;
+            if (roomIdx !== -1 && pesoDevuelto > 0) {
+              const capActual = parseFloat(diningRooms[roomIdx].capacidadDisponibleKg) || 0;
+              diningRooms[roomIdx].capacidadDisponibleKg = Math.round((capActual + pesoDevuelto) * 10) / 10;
+              diningChanged = true;
+              notaExp = `Reserva vencida al superar la hora límite. Se devolvieron ${pesoDevuelto} kg de capacidad a ${diningRooms[roomIdx].nombre}.`;
+            }
+            don.capacidadDescontada = false;
+            don.capacidadDescontadaKg = 0;
+          }
+
           don.estado = 'Expirada';
           if (!don.historialEstados) don.historialEstados = [];
           don.historialEstados.push({
             estado: 'Expirada',
             fecha: now.toISOString(),
-            nota: 'Expiró automáticamente al superarse la hora límite de rescate.'
+            nota: notaExp
           });
           hasChanges = true;
         }
       }
     });
 
+    if (diningChanged) {
+      localStorage.setItem(STORAGE_KEYS.DINING_ROOMS, JSON.stringify(diningRooms));
+    }
     if (hasChanges) {
       localStorage.setItem(STORAGE_KEYS.DONATIONS, JSON.stringify(list));
       this.notifySubscribers('expirations_updated');

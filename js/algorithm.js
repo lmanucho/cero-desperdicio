@@ -148,10 +148,41 @@ const PriorityAlgorithm = {
   },
 
   /**
+   * FILTRO PREVIO DE ELEGIBILIDAD:
+   * Antes de recomendar un comedor, verifica que:
+   * 1. Esté activo.
+   * 2. La donación siga dentro de su ventana de tiempo válida y disponible.
+   * 3. Tenga capacidad disponible suficiente para recibir TODA la donación.
+   */
+  checkEligibility(comedor, donacion) {
+    if (!comedor || comedor.activo === false) {
+      return { eligible: false, reason: 'No elegible (comedor inactivo)' };
+    }
+
+    const timeObj = this.calculateTimeRemaining(donacion.horaLimite);
+    if (timeObj.expired || (donacion.estado && donacion.estado !== 'Disponible' && donacion.estado !== 'Reservado')) {
+      return { eligible: false, reason: 'No elegible (fuera de tiempo válido)' };
+    }
+
+    const cap = parseFloat(comedor.capacidadDisponibleKg) || 0;
+    const peso = parseFloat(donacion.pesoKg) || 0;
+    if (cap < peso) {
+      return {
+        eligible: false,
+        reason: `Capacidad insuficiente (${cap} kg disponibles < ${peso} kg requeridos)`
+      };
+    }
+
+    return { eligible: true, reason: 'Elegible' };
+  },
+
+  /**
    * EVALUACIÓN COMPLETA DE UN COMEDOR PARA UNA DONACIÓN DADA
-   * Retorna el puntaje total (0-100) y el desglose detallado para la pantalla y el modal pedagógico.
+   * Retorna el puntaje total (0-100), elegibilidad y el desglose detallado.
    */
   evaluateDiningRoom(comedor, negocio, donacion) {
+    const eligibility = this.checkEligibility(comedor, donacion);
+
     // 1. Distancia
     const distanceKm = this.calculateDistanceKm(
       negocio.lat, negocio.lng,
@@ -179,6 +210,9 @@ const PriorityAlgorithm = {
       distanceKm,
       timeRemaining: timeObj,
       totalScore,
+      esElegible: eligibility.eligible,
+      motivoNoElegible: eligibility.eligible ? null : eligibility.reason,
+      esRecomendado: false,
       breakdown: {
         distanceScore: scoreDist,
         maxDistanceScore: 40,
@@ -195,22 +229,27 @@ const PriorityAlgorithm = {
 
   /**
    * EVALÚA Y CLASIFICA TODOS LOS COMEDORES PARA UN NEGOCIO Y DONACIÓN
-   * Retorna la lista ordenada de mayor a menor prioridad, marcando al ganador como 'esRecomendado: true'.
+   * Aplica primero el filtro de elegibilidad y luego ordena por prioridad.
+   * Solo un comedor elegible puede recibir 'esRecomendado: true'.
    */
   rankDiningRoomsForDonation(negocio, donacion, listaComedores = null) {
     const comedores = listaComedores || window.appState.getDiningRooms();
     
     const evaluated = comedores.map(com => this.evaluateDiningRoom(com, negocio, donacion));
     
-    // Ordenar descendente por puntuación
-    evaluated.sort((a, b) => b.totalScore - a.totalScore);
+    const eligible = evaluated.filter(item => item.esElegible);
+    const ineligible = evaluated.filter(item => !item.esElegible);
 
-    // Marcar el primer lugar como "Recomendado"
-    if (evaluated.length > 0) {
-      evaluated[0].esRecomendado = true;
+    // Ordenar descendente por puntuación cada grupo
+    eligible.sort((a, b) => b.totalScore - a.totalScore);
+    ineligible.sort((a, b) => b.totalScore - a.totalScore);
+
+    // Marcar el primer lugar elegible como "Recomendado"
+    if (eligible.length > 0) {
+      eligible[0].esRecomendado = true;
     }
 
-    return evaluated;
+    return [...eligible, ...ineligible];
   }
 };
 

@@ -133,10 +133,13 @@ class AppUI {
       }
     }
 
-    if (select && user) {
-      select.value = `${user.tipo}:${user.id}`;
-    } else if (select) {
-      select.value = 'guest:none';
+    if (select) {
+      this.populateAccountSelect(select, true);
+      if (user) {
+        select.value = `${user.tipo}:${user.id}`;
+      } else {
+        select.value = 'guest:none';
+      }
     }
 
     // Actualizar botones de login/perfil en la barra de navegación principal
@@ -334,6 +337,14 @@ class AppUI {
       const localIso = new Date(future.getTime() - future.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
       deadlineInput.value = localIso;
     }
+
+    // Reiniciar confirmación obligatoria de inocuidad
+    const declCheck = document.getElementById('pub-declaracion-inocuidad');
+    const declErr = document.getElementById('pub-declaracion-error');
+    const declBox = document.getElementById('pub-declaracion-box');
+    if (declCheck) declCheck.checked = false;
+    if (declErr) declErr.style.display = 'none';
+    if (declBox) declBox.classList.remove('has-error');
   }
 
   handlePublishSubmit(event) {
@@ -350,9 +361,31 @@ class AppUI {
     const preparadoHoy = form.preparadoHoy.checked;
     const empacado = form.empacado.checked;
     const requiereRefrigeracion = form.requiereRefrigeracion.checked;
+    const declaracionEl = document.getElementById('pub-declaracion-inocuidad');
+    const declaracionAceptada = declaracionEl ? declaracionEl.checked : false;
+
+    const declErr = document.getElementById('pub-declaracion-error');
+    const declBox = document.getElementById('pub-declaracion-box');
+
+    if (!declaracionAceptada) {
+      if (declErr) declErr.style.display = 'block';
+      if (declBox) declBox.classList.add('has-error');
+      this.toast('Falta confirmar la declaración de inocuidad alimentaria antes de publicar.', 'error');
+      if (declaracionEl) declaracionEl.focus();
+      return;
+    }
+
+    if (declErr) declErr.style.display = 'none';
+    if (declBox) declBox.classList.remove('has-error');
 
     if (!producto || !cantidad || isNaN(pesoKg) || pesoKg <= 0) {
       this.toast('Por favor completa los campos obligatorios del alimento y su peso.', 'error');
+      return;
+    }
+
+    const limitDate = new Date(horaLimite);
+    if (!horaLimite || isNaN(limitDate.getTime()) || limitDate <= new Date()) {
+      this.toast('La hora límite de retiro debe ser posterior a la hora actual.', 'error');
       return;
     }
 
@@ -363,14 +396,14 @@ class AppUI {
       categoria,
       cantidad,
       pesoKg,
-      horaLimite: new Date(horaLimite).toISOString(),
+      horaLimite: limitDate.toISOString(),
       descripcion,
       preparadoHoy,
       empacado,
       requiereRefrigeracion
     });
 
-    this.toast('¡Excedente publicado con éxito! Ahora calculando comedores cercanos recomendados...', 'success');
+    this.toast('¡Excedente publicado con éxito! Calculando comedores elegibles recomendados...', 'success');
 
     // Redirigir directamente a la pantalla de comedores recomendados
     this.navigate('recomendaciones', { donationId: newDonation.id });
@@ -378,6 +411,8 @@ class AppUI {
 
   // --- 7. PÁGINA DE RESULTADOS CON COMEDORES RECOMENDADOS ---
   renderRecommendationsView(donationId) {
+    window.appState.checkExpirations();
+
     let donation = null;
     if (donationId) {
       donation = window.appState.getDonationById(donationId);
@@ -404,46 +439,66 @@ class AppUI {
     const business = window.appState.getBusinessById(donation.negocioId);
     const diningRooms = window.appState.getDiningRooms();
 
-    // Ejecutar el algoritmo multicriterio
+    // Ejecutar el algoritmo multicriterio con filtro previo de elegibilidad
     const ranked = window.PriorityAlgorithm.rankDiningRoomsForDonation(business, donation, diningRooms);
-
+    const eligibleCount = ranked.filter(item => item.esElegible).length;
     const timeRemaining = window.PriorityAlgorithm.calculateTimeRemaining(donation.horaLimite);
+    const isExpiredOrClosed = timeRemaining.expired || donation.estado !== 'Disponible';
 
     let html = `
       <div class="recommendation-header-box">
         <div class="pub-badge-info">
-          <span class="badge badge-success">Excedente Activo</span>
-          <span class="text-muted">Publicado por <strong>${business.nombre}</strong></span>
+          <span class="badge ${this.getStatusBadgeClass(donation.estado)}">${donation.estado}</span>
+          <span class="text-muted">Publicado por <strong>${business ? business.nombre : 'Negocio'}</strong></span>
         </div>
         <h2>${donation.producto}</h2>
         <div class="rec-summary-row">
           <span>📦 Cantidad: <strong>${donation.cantidad}</strong></span>
           <span>⚖️ Peso: <strong>${donation.pesoKg} kg</strong></span>
           <span>⏱️ Ventana de rescate restante: <strong>${timeRemaining.text}</strong></span>
-          <span>📍 Ubicación origen: <strong>${business.direccion}</strong></span>
+          <span>📍 Ubicación origen: <strong>${business ? business.direccion : 'Managua'}</strong></span>
         </div>
         <div class="algorithm-badge-banner">
           <span class="icon">💡</span>
           <div>
             <strong>Evaluación Multicriterio de Prioridad (0 a 100%):</strong>
-            <p>Se ponderan la <em>cercanía geográfica</em> (40%), el <em>nivel de necesidad</em> (30%), la <em>capacidad de recepción</em> (20%) y el <em>tiempo restante</em> (10%).</p>
+            <p>Primero se verifica la elegibilidad (comedor activo, capacidad suficiente para los <strong>${donation.pesoKg} kg</strong> y ventana vigente). Luego se ponderan <em>cercanía</em> (40%), <em>necesidad</em> (30%), <em>capacidad</em> (20%) y <em>tiempo</em> (10%).</p>
           </div>
           <button class="btn btn-sm btn-outline-primary" onclick="window.appUi.showAlgorithmInfoModal()">
             📖 Explicación para la Exposición
           </button>
         </div>
       </div>
-
-      <div class="ranked-dining-list">
     `;
+
+    if (isExpiredOrClosed) {
+      html += `
+        <div class="alert alert-warning mb-4">
+          ⚠️ <strong>Publicación no disponible para asignar:</strong> Esta donación se encuentra en estado <strong>${donation.estado}</strong> (${timeRemaining.expired ? 'ventana de rescate vencida' : 'ya gestionada'}).
+        </div>
+      `;
+    } else if (eligibleCount === 0) {
+      html += `
+        <div class="no-eligible-banner mb-4">
+          <span class="icon">⚠️</span>
+          <div>
+            <h4>Ningún comedor comunitario resulta elegible en este momento</h4>
+            <p>Ningún comedor activo dispone de capacidad suficiente para recibir los <strong>${donation.pesoKg} kg</strong> completos de esta donación. No se emitirá una recomendación principal para evitar sobrecargar a los comedores.</p>
+          </div>
+        </div>
+      `;
+    }
+
+    html += `<div class="ranked-dining-list">`;
 
     ranked.forEach((item, index) => {
       const com = item.comedor;
-      const isTop = index === 0;
+      const isTop = item.esRecomendado === true;
+      const isEligible = item.esElegible === true;
       const needClass = com.necesidad === 'Alta' ? 'badge-high' : (com.necesidad === 'Media' ? 'badge-med' : 'badge-low');
 
       html += `
-        <div class="dining-rank-card ${isTop ? 'highlight-recommended' : ''}">
+        <div class="dining-rank-card ${isTop ? 'highlight-recommended' : ''} ${!isEligible ? 'not-eligible-card' : ''}">
           ${isTop ? `
             <div class="top-recommended-ribbon">
               <span>⭐ RECOMENDADO POR EL SISTEMA</span>
@@ -456,19 +511,21 @@ class AppUI {
               <div class="rank-title-row">
                 <h3>${com.nombre}</h3>
                 <span class="badge ${needClass}">Necesidad ${com.necesidad}</span>
+                ${!isEligible ? `<span class="badge badge-danger">${item.motivoNoElegible && item.motivoNoElegible.includes('Capacidad') ? 'Capacidad insuficiente' : 'No elegible'}</span>` : ''}
               </div>
               <p class="rank-address">📍 ${com.direccion} &bull; <strong>${item.distanceKm} km</strong> de distancia</p>
               <div class="rank-features-grid">
-                <div>Capacidad disponible: <strong>${com.capacidadDisponibleKg} kg</strong></div>
+                <div>Capacidad disponible: <strong class="${!isEligible ? 'text-danger' : ''}">${com.capacidadDisponibleKg} kg</strong></div>
                 <div>Beneficiarios diarios: <strong>${com.beneficiariosDiarios} personas</strong></div>
                 <div>Responsable: <strong>${com.responsable}</strong> (${com.telefono})</div>
               </div>
+              ${!isEligible ? `<p class="ineligible-reason-note">⛔ ${item.motivoNoElegible}. No puede ser recomendado ni asignado.</p>` : ''}
             </div>
 
             <div class="rank-score-box">
-              <div class="score-circle ${isTop ? 'score-top' : ''}">
-                <span class="score-val">${item.totalScore}%</span>
-                <span class="score-label">Prioridad</span>
+              <div class="score-circle ${isTop ? 'score-top' : ''} ${!isEligible ? 'score-ineligible' : ''}">
+                <span class="score-val">${isEligible ? item.totalScore + '%' : 'N/E'}</span>
+                <span class="score-label">${isEligible ? 'Prioridad' : 'No elegible'}</span>
               </div>
               <button class="btn btn-sm btn-link" onclick="window.appUi.showScoreDetailModal('${com.id}', '${donation.id}')">
                 🔍 Ver desglose
@@ -501,12 +558,20 @@ class AppUI {
             </div>
 
             <div class="rank-btn-actions">
-              <button class="btn btn-outline-secondary btn-sm" onclick="window.appUi.showMapRoute('${business.id}', '${com.id}')">
-                🗺️ Ver en Mapa
-              </button>
-              <button class="btn ${isTop ? 'btn-primary' : 'btn-outline-primary'} btn-sm" onclick="window.appUi.assignDonationToDining('${donation.id}', '${com.id}')">
-                ${isTop ? '✨ Asignar / Enviar a este Comedor' : 'Asignar a este Comedor'}
-              </button>
+              ${business ? `
+                <button class="btn btn-outline-secondary btn-sm" onclick="window.appUi.showMapRoute('${business.id}', '${com.id}')">
+                  🗺️ Ver en Mapa
+                </button>
+              ` : ''}
+              ${isEligible && !isExpiredOrClosed ? `
+                <button class="btn ${isTop ? 'btn-primary' : 'btn-outline-primary'} btn-sm" onclick="window.appUi.assignDonationToDining('${donation.id}', '${com.id}')">
+                  ${isTop ? '✨ Asignar / Enviar a este Comedor' : 'Asignar a este Comedor'}
+                </button>
+              ` : `
+                <button class="btn btn-outline-secondary btn-sm" disabled title="${!isEligible ? item.motivoNoElegible : 'Publicación no disponible'}">
+                  🚫 ${!isEligible ? 'No elegible' : 'No disponible'}
+                </button>
+              `}
             </div>
           </div>
         </div>
@@ -524,7 +589,24 @@ class AppUI {
         this.mapInstance = new RescueMap('rescue-map');
       }
       this.mapInstance.init();
-    }, 150);
+    }, 80);
+  }
+
+  retryMapInit() {
+    if (this.mapInstance) {
+      this.mapInstance.map = null;
+    } else {
+      this.mapInstance = new RescueMap('rescue-map');
+    }
+    this.mapInstance.init();
+  }
+
+  retryMapTiles() {
+    if (this.mapInstance && this.mapInstance.map) {
+      this.mapInstance.addBaseLayer(0);
+    } else {
+      this.retryMapInit();
+    }
   }
 
   showMapRoute(negocioId, comedorId) {
@@ -533,12 +615,18 @@ class AppUI {
       const b = window.appState.getBusinessById(negocioId);
       const c = window.appState.getDiningRoomById(comedorId);
       if (b && c && this.mapInstance) {
-        const dist = window.PriorityAlgorithm.calculateDistanceKm(b.lat, b.lng, c.lat, c.lng);
-        this.mapInstance.drawRescueRoute(b.lat, b.lng, c.lat, c.lng, {
-          text: `Ruta de rescate: ${b.nombre} ➔ ${c.nombre} (${dist} km)`
-        });
+        if (!this.mapInstance.map) {
+          this.mapInstance.init();
+        }
+        if (this.mapInstance.map) {
+          const dist = window.PriorityAlgorithm.calculateDistanceKm(b.lat, b.lng, c.lat, c.lng);
+          this.mapInstance.drawRescueRoute(b.lat, b.lng, c.lat, c.lng, {
+            text: `Ruta de rescate: ${b.nombre} ➔ ${c.nombre} (${dist} km)`
+          });
+          this.mapInstance.scheduleInvalidateSize();
+        }
       }
-    }, 400);
+    }, 220);
   }
 
   // --- 9. DASHBOARD DEL COMEDOR ---
@@ -656,9 +744,15 @@ class AppUI {
                 <button class="btn btn-sm btn-outline-primary" onclick="window.appUi.showDonationDetail('${don.id}')">
                   Ver Detalles
                 </button>
-                <button class="btn btn-sm btn-primary" onclick="window.appUi.acceptDonationByDining('${don.id}', '${diningRoom.id}')">
-                  ✋ Aceptar Donación
-                </button>
+                ${diningRoom && diningRoom.capacidadDisponibleKg >= don.pesoKg ? `
+                  <button class="btn btn-sm btn-primary" onclick="window.appUi.acceptDonationByDining('${don.id}', '${diningRoom.id}')">
+                    ✋ Aceptar Donación
+                  </button>
+                ` : `
+                  <button class="btn btn-sm btn-outline-secondary" disabled title="Tu capacidad disponible (${diningRoom ? diningRoom.capacidadDisponibleKg : 0} kg) es menor que el peso (${don.pesoKg} kg)">
+                    ⛔ Capacidad insuficiente
+                  </button>
+                `}
               </div>
             </div>
           `;
@@ -717,6 +811,11 @@ class AppUI {
                 <button class="btn btn-sm btn-outline-primary" onclick="window.appUi.showDonationDetail('${don.id}')">
                   Ver Historial
                 </button>
+                ${don.estado === 'Reservado' ? `
+                  <button class="btn btn-sm btn-outline-danger" onclick="window.appUi.cancelReservationUI('${don.id}')">
+                    ❌ Liberar Reserva
+                  </button>
+                ` : ''}
                 ${don.estado === 'Entregado' ? `
                   <button class="btn btn-sm btn-success" onclick="window.appUi.confirmReception('${don.id}')">
                     ✅ Confirmar Recepción (Cerrar Rescate)
@@ -734,8 +833,10 @@ class AppUI {
 
   // --- 10. DETALLE DE DONACIÓN (MODAL / VISTA) ---
   showDonationDetail(donationId) {
+    window.appState.checkExpirations();
     const don = window.appState.getDonationById(donationId);
     if (!don) return;
+    this.selectedDonationForResults = don;
 
     const biz = window.appState.getBusinessById(don.negocioId);
     const dining = don.comedorId ? window.appState.getDiningRoomById(don.comedorId) : null;
@@ -872,31 +973,61 @@ class AppUI {
   // --- ACCIONES DEL FLUJO DE DONACIÓN ---
   // Paso 1: Asignar donación a un comedor desde la lista recomendada
   assignDonationToDining(donationId, diningRoomId) {
-    const don = window.appState.getDonationById(donationId);
     const dining = window.appState.getDiningRoomById(diningRoomId);
-    if (!don || !dining) return;
+    if (!dining) return;
 
-    window.appState.updateDonationStatus(donationId, 'Reservado', {
-      comedorId: diningRoomId,
-      nota: `Reservada para: ${dining.nombre} (Recomendado con alta prioridad). En espera de despacho.`
-    });
+    const res = window.appState.reserveDonation(
+      donationId,
+      diningRoomId,
+      `Reservada para: ${dining.nombre} (Recomendado con alta prioridad). En espera de despacho.`
+    );
 
-    this.toast(`¡Excelente! Donación reservada para ${dining.nombre}. Se ha iniciado la coordinación de retiro.`, 'success');
-    
-    // Si estamos navegando como negocio, volver a su dashboard o mostrar modal
+    if (!res.ok) {
+      this.toast(res.error, 'error');
+      this.renderRecommendationsView(donationId);
+      return;
+    }
+
+    this.toast(
+      `¡Excelente! Donación reservada para ${dining.nombre}. Capacidad restante del comedor: ${res.diningRoom.capacidadDisponibleKg} kg.`,
+      'success'
+    );
     this.showDonationDetail(donationId);
   }
 
   // Paso 2: Comedor acepta la donación
   acceptDonationByDining(donationId, diningRoomId) {
     const dining = window.appState.getDiningRoomById(diningRoomId);
-    window.appState.updateDonationStatus(donationId, 'Reservado', {
-      comedorId: diningRoomId,
-      nota: `Aceptada formalmente por ${dining ? dining.nombre : 'Comedor Comunitario'}.`
-    });
+    const res = window.appState.reserveDonation(
+      donationId,
+      diningRoomId,
+      `Aceptada formalmente por ${dining ? dining.nombre : 'Comedor Comunitario'}.`
+    );
 
-    this.toast(`¡Donación aceptada! Coordina el retiro con el donante.`, 'success');
-    this.renderDiningDashboard();
+    if (!res.ok) {
+      this.toast(res.error, 'error');
+      if (this.currentView === 'dashboard-comedor') this.renderDiningDashboard();
+      return;
+    }
+
+    this.toast(
+      `¡Donación aceptada! Capacidad libre actualizada a ${res.diningRoom.capacidadDisponibleKg} kg.`,
+      'success'
+    );
+    if (this.currentView === 'dashboard-comedor') {
+      this.renderDiningDashboard();
+    }
+  }
+
+  cancelReservationUI(donationId) {
+    const res = window.appState.cancelReservation(donationId, 'Reserva liberada por el usuario');
+    if (!res.ok) {
+      this.toast(res.error, 'warning');
+      return;
+    }
+    this.toast('Reserva cancelada. La capacidad fue devuelta al comedor.', 'info');
+    if (this.currentView === 'dashboard-comedor') this.renderDiningDashboard();
+    if (this.currentView === 'dashboard-negocio') this.renderBusinessDashboard();
   }
 
   acceptDonationPrompt(donationId) {
@@ -904,16 +1035,37 @@ class AppUI {
     const user = window.appState.getCurrentUser();
     let targetDiningId = (user && user.tipo === 'comedor') ? user.id : diningRooms[0].id;
 
-    this.acceptDonationByDining(donationId, targetDiningId);
+    const don = window.appState.getDonationById(donationId);
+    if (!don) return;
+    const dining = window.appState.getDiningRoomById(targetDiningId);
+    const res = window.appState.reserveDonation(
+      donationId,
+      targetDiningId,
+      `Aceptada formalmente por ${dining ? dining.nombre : 'Comedor Comunitario'}.`
+    );
+
+    if (!res.ok) {
+      this.toast(res.error, 'error');
+      return;
+    }
+
+    this.toast(`¡Donación aceptada por ${dining.nombre}! Capacidad libre: ${res.diningRoom.capacidadDisponibleKg} kg.`, 'success');
     this.closeModal();
     this.showDonationDetail(donationId);
   }
 
   // Paso 3: Negocio confirma entrega física
   confirmDispatch(donationId) {
-    window.appState.updateDonationStatus(donationId, 'Entregado', {
+    const updated = window.appState.updateDonationStatus(donationId, 'Entregado', {
       nota: `El negocio entregó físicamente los alimentos al transporte/voluntario del comedor.`
     });
+
+    if (!updated) {
+      this.toast('No se puede marcar como entregada: la donación expiró o cambió de estado.', 'warning');
+      this.closeModal();
+      if (this.currentView === 'dashboard-negocio') this.renderBusinessDashboard();
+      return;
+    }
 
     this.toast(`¡Entrega confirmada! El comedor ahora puede marcar la recepción.`, 'success');
     this.closeModal();
@@ -931,9 +1083,16 @@ class AppUI {
     const don = window.appState.getDonationById(donationId);
     if (!don) return;
 
-    window.appState.updateDonationStatus(donationId, 'Completado', {
+    const updated = window.appState.updateDonationStatus(donationId, 'Completado', {
       nota: `Recepción confirmada con éxito. Alimentos aprovechados. ¡Rescate completado!`
     });
+
+    if (!updated) {
+      this.toast('No se puede completar: la donación no está en estado Entregado o ya expiró.', 'warning');
+      this.closeModal();
+      if (this.currentView === 'dashboard-comedor') this.renderDiningDashboard();
+      return;
+    }
 
     this.toast(`🎉 ¡RESCATE COMPLETADO! Se sumaron ${don.pesoKg} kg al impacto ambiental.`, 'success');
     this.closeModal();
@@ -1053,6 +1212,9 @@ class AppUI {
     setVal('impact-water-saved', `${metrics.aguaProtegidaLitros.toLocaleString()} L`);
     setVal('impact-businesses-count', `${metrics.negociosParticipantes}`);
     setVal('impact-dining-count', `${metrics.comedoresBeneficiados}`);
+    setVal('factor-portions-val', `${APP_CONFIG.environmentalFactors.portionsPerKg}`);
+    setVal('factor-co2-val', `${APP_CONFIG.environmentalFactors.co2KgPerKgFood}`);
+    setVal('factor-water-val', `${APP_CONFIG.environmentalFactors.waterLitersPerKgFood.toLocaleString()}`);
 
     // Barra de distribución de estados
     const distBar = document.getElementById('impact-distribution-bar');
@@ -1111,12 +1273,47 @@ class AppUI {
   }
 
   // --- VISTAS DE LOGIN Y REGISTRO ---
+  populateAccountSelect(selectEl, includeGuest = false) {
+    if (!selectEl) return;
+    const businesses = window.appState.getBusinesses();
+    const diningRooms = window.appState.getDiningRooms();
+
+    let html = '';
+    if (includeGuest) {
+      html += `
+        <optgroup label="Modo Público">
+          <option value="guest:none">🌐 Visitante / Landing</option>
+        </optgroup>
+      `;
+    }
+    html += `
+      <optgroup label="Negocios Donantes">
+        ${businesses.map(b => `<option value="negocio:${b.id}">${b.icono || '🏪'} ${b.nombre}</option>`).join('')}
+      </optgroup>
+      <optgroup label="Comedores Comunitarios">
+        ${diningRooms.map(d => `<option value="comedor:${d.id}">🍲 ${d.nombre} (Nec. ${d.necesidad})</option>`).join('')}
+      </optgroup>
+    `;
+    selectEl.innerHTML = html;
+  }
+
   renderLoginView() {
-    // Inicializar selectores de prueba rápida
+    const loginSelect = document.getElementById('login-account-select');
+    this.populateAccountSelect(loginSelect, false);
   }
 
   renderRegisterView() {
-    // Formulario de nuevo negocio o comedor
+    const geoStatus = document.getElementById('reg-geo-status');
+    const latInput = document.getElementById('reg-lat');
+    const lngInput = document.getElementById('reg-lng');
+    const aproxInput = document.getElementById('reg-ubicacion-aprox');
+    if (latInput) latInput.value = '';
+    if (lngInput) lngInput.value = '';
+    if (aproxInput) aproxInput.value = 'true';
+    if (geoStatus) {
+      geoStatus.textContent = 'Opcional. Si no se comparte ubicación, se usará un punto de referencia aproximado en Managua (la dirección de texto no se geocodifica automáticamente).';
+      geoStatus.className = 'form-hint geo-status-text';
+    }
   }
 
   // --- MODAL DE INFORMACIÓN Y DESGLOSE DE PUNTUACIÓN ---

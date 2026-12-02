@@ -298,6 +298,17 @@
             <div class="form-group">
               <label for="reg-direccion">Dirección en Managua:</label>
               <input type="text" id="reg-direccion" class="form-control" placeholder="Ej. De la Rotonda El Periodista 2 c. abajo" required>
+              <div class="geo-optional-row">
+                <button type="button" id="reg-use-geo-btn" class="btn btn-sm btn-outline-primary">
+                  📍 Usar mi ubicación actual
+                </button>
+                <span id="reg-geo-status" class="form-hint geo-status-text">
+                  Opcional. Si no se comparte ubicación, se usará un punto de referencia aproximado en Managua (la dirección de texto no se geocodifica automáticamente).
+                </span>
+              </div>
+              <input type="hidden" id="reg-lat" value="">
+              <input type="hidden" id="reg-lng" value="">
+              <input type="hidden" id="reg-ubicacion-aprox" value="true">
             </div>
 
             <div class="form-group">
@@ -492,6 +503,17 @@
                   <input type="checkbox" name="requiereRefrigeracion">
                   <span>Requiere refrigeración continua</span>
                 </label>
+              </div>
+            </div>
+
+            <!-- Confirmación obligatoria de inocuidad -->
+            <div class="safety-declaration-box" id="pub-declaracion-box">
+              <label class="check-container declaration-label">
+                <input type="checkbox" id="pub-declaracion-inocuidad" name="declaracionInocuidad">
+                <span><strong>Confirmación obligatoria:</strong> Declaro que el alimento se encuentra apto para consumo y fue manipulado en condiciones adecuadas.</span>
+              </label>
+              <div id="pub-declaracion-error" class="field-error-msg" style="display: none;">
+                ⚠️ Debes aceptar la declaración de inocuidad alimentaria para poder publicar este excedente.
               </div>
             </div>
 
@@ -716,6 +738,28 @@
               <!-- Inyectado dinámicamente -->
             </div>
           </div>
+        </div>
+
+        <!-- Bloque discreto de transparencia sobre factores de cálculo -->
+        <div class="impact-methodology-box mt-4">
+          <details class="methodology-details">
+            <summary class="methodology-summary">
+              ℹ️ ¿Cómo calculamos estos indicadores?
+            </summary>
+            <div class="methodology-content">
+              <p>
+                Los indicadores mostrados son <strong>estimaciones académicas</strong> calculadas a partir de los kilogramos de donaciones en estado <strong>Completado</strong>, utilizando los siguientes factores configurados en el prototipo:
+              </p>
+              <ul>
+                <li><strong>Porciones aprovechadas:</strong> <span id="factor-portions-val">2</span> porciones por kilogramo rescatado.</li>
+                <li><strong>CO₂e evitado:</strong> <span id="factor-co2-val">2.5</span> kg de CO₂e por kilogramo desviado de vertedero.</li>
+                <li><strong>Agua virtual preservada:</strong> <span id="factor-water-val">1,200</span> litros por kilogramo de alimento.</li>
+              </ul>
+              <p class="text-muted methodology-todo">
+                <em>Nota de transparencia: Estos valores son aproximaciones educativas generales. TODO: agregar fuente bibliográfica verificable.</em>
+              </p>
+            </div>
+          </details>
         </div>
       </div>
     </section>

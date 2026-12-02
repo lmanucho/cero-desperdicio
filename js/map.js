@@ -7,62 +7,125 @@ class RescueMap {
   constructor(containerId = 'rescue-map') {
     this.containerId = containerId;
     this.map = null;
+    this.baseLayer = null;
     this.markersLayer = null;
     this.linesLayer = null;
+    this.tileFallbackShown = false;
     this.currentFilters = {
       showBusinesses: true,
       showDiningRooms: true,
       showAvailableSurplus: true
     };
+    this._onWindowResize = () => this.resize();
   }
 
   init() {
     const container = document.getElementById(this.containerId);
     if (!container) return;
 
+    // Verificar que Leaflet haya cargado correctamente (por ej. sin internet o CDN bloqueado)
+    if (typeof window.L === 'undefined') {
+      this.showFatalFallback(container, 'No se pudo cargar la librería de mapas (Leaflet). Verifica tu conexión a internet o recarga la página.');
+      return;
+    }
+
+    // Si el mapa ya existe sobre el mismo contenedor, reutilizarlo sin destruir/recrear
+    if (this.map && this.map.getContainer() === container) {
+      this.renderMarkers();
+      this.scheduleInvalidateSize();
+      return;
+    }
+
+    // Si había una instancia previa huérfana, limpiarla de forma segura
     if (this.map) {
-      this.map.remove();
+      try {
+        this.map.remove();
+      } catch (e) {
+        console.warn('Limpieza previa de mapa:', e);
+      }
       this.map = null;
     }
 
-    // Inicializar mapa centrado en Managua
-    this.map = L.map(this.containerId, {
-      center: APP_CONFIG.mapDefaultCenter,
-      zoom: APP_CONFIG.mapDefaultZoom,
-      zoomControl: true
-    });
+    // Limpiar cualquier mensaje de error previo en el contenedor
+    container.innerHTML = '';
 
-    // Capa base con datos de OpenStreetMap (gratuita, sin API Keys).
-    // NOTA: Los servidores oficiales tile.openstreetmap.org bloquean (403) las
-    // solicitudes sin cabecera "Referer", como ocurre al abrir index.html con
-    // doble clic (file://). Por eso usamos CARTO Voyager (mismos datos de OSM)
-    // y, si fallara, se cambia automáticamente a un proveedor alternativo.
-    this.addBaseLayer();
+    try {
+      // Inicializar mapa centrado en Managua
+      this.map = L.map(this.containerId, {
+        center: APP_CONFIG.mapDefaultCenter,
+        zoom: APP_CONFIG.mapDefaultZoom,
+        zoomControl: true
+      });
 
-    this.markersLayer = L.layerGroup().addTo(this.map);
-    this.linesLayer = L.layerGroup().addTo(this.map);
+      // Capa base con datos de OpenStreetMap (gratuita, sin API Keys).
+      // NOTA: Los servidores oficiales tile.openstreetmap.org bloquean (403) las
+      // solicitudes sin cabecera "Referer", como ocurre al abrir index.html con
+      // doble clic (file://). Por eso usamos CARTO Voyager (mismos datos de OSM)
+      // y, si fallara, se cambia automáticamente a un proveedor alternativo.
+      this.addBaseLayer(0);
 
-    this.renderMarkers();
+      this.markersLayer = L.layerGroup().addTo(this.map);
+      this.linesLayer = L.layerGroup().addTo(this.map);
 
-    // Invalidar tamaño si el contenedor cambió de dimensiones o pestaña
-    setTimeout(() => {
-      if (this.map) this.map.invalidateSize();
-    }, 250);
+      this.renderMarkers();
+      this.scheduleInvalidateSize();
+
+      window.removeEventListener('resize', this._onWindowResize);
+      window.addEventListener('resize', this._onWindowResize);
+    } catch (err) {
+      console.error('Error al inicializar Leaflet:', err);
+      this.showFatalFallback(container, 'Ocurrió un problema al inicializar el mapa interactivo.');
+    }
   }
 
-  // Proveedores de mapa base gratuitos (todos basados en datos de OpenStreetMap)
+  scheduleInvalidateSize() {
+    if (!this.map) return;
+    // Múltiples ticks cortos para asegurar dimensiones reales tras mostrar la vista SPA
+    setTimeout(() => { if (this.map) this.map.invalidateSize(); }, 80);
+    setTimeout(() => { if (this.map) this.map.invalidateSize(); }, 300);
+  }
+
+  showFatalFallback(container, message) {
+    container.innerHTML = `
+      <div class="map-error-fallback">
+        <div class="map-error-icon">🗺️</div>
+        <h3>Mapa no disponible temporalmente</h3>
+        <p>${message}</p>
+        <button class="btn btn-primary btn-sm" onclick="window.appUi.retryMapInit()">
+          🔄 Reintentar carga del mapa
+        </button>
+      </div>
+    `;
+  }
+
+  showTileWarningBanner(show, providerText = '') {
+    const container = document.getElementById(this.containerId);
+    if (!container || !container.parentElement) return;
+    const parent = container.parentElement;
+    let banner = parent.querySelector('.map-tile-warning');
+
+    if (!show) {
+      if (banner) banner.remove();
+      this.tileFallbackShown = false;
+      return;
+    }
+
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.className = 'map-tile-warning';
+      parent.appendChild(banner);
+    }
+    this.tileFallbackShown = true;
+    banner.innerHTML = `
+      <span>⚠️ No se pudieron cargar las imágenes del mapa base (${providerText || 'sin conexión'}). Los marcadores y distancias siguen funcionando.</span>
+      <button class="btn btn-xs btn-outline-primary" onclick="window.appUi.retryMapTiles()">Reintentar</button>
+    `;
+  }
+
+  // Proveedores de mapa base gratuitos (sin API Key requerida)
   getTileProviders() {
     const osmCredit = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contribuyentes';
     return [
-      {
-        name: 'CARTO Voyager',
-        url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-        options: {
-          attribution: `${osmCredit} &copy; <a href="https://carto.com/attributions">CARTO</a> | Cero Desperdicio`,
-          subdomains: 'abcd',
-          maxZoom: 19
-        }
-      },
       {
         name: 'Esri World Street Map',
         url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
@@ -79,6 +142,15 @@ class RescueMap {
           maxZoom: 19,
           referrerPolicy: 'strict-origin-when-cross-origin'
         }
+      },
+      {
+        name: 'CARTO Voyager',
+        url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+        options: {
+          attribution: `${osmCredit} &copy; <a href="https://carto.com/attributions">CARTO</a> | Cero Desperdicio`,
+          subdomains: 'abcd',
+          maxZoom: 19
+        }
       }
     ];
   }
@@ -86,9 +158,15 @@ class RescueMap {
   // Agrega la capa base y cambia al siguiente proveedor si hay errores de carga
   addBaseLayer(index = 0) {
     const providers = this.getTileProviders();
-    if (index >= providers.length || !this.map) return;
+    if (!this.map) return;
+
+    if (index >= providers.length) {
+      this.showTileWarningBanner(true, 'sin conexión o proveedores bloqueados');
+      return;
+    }
 
     if (this.baseLayer) {
+      this.baseLayer.off();
       this.map.removeLayer(this.baseLayer);
     }
 
@@ -98,7 +176,12 @@ class RescueMap {
 
     this.baseLayer = L.tileLayer(provider.url, provider.options);
 
-    this.baseLayer.on('tileload', () => { loadedCount++; });
+    this.baseLayer.on('tileload', () => {
+      loadedCount++;
+      if (this.tileFallbackShown) {
+        this.showTileWarningBanner(false);
+      }
+    });
     this.baseLayer.on('tileerror', () => {
       errorCount++;
       // Si fallan varias teselas sin que ninguna cargue, probar el siguiente proveedor
@@ -152,7 +235,6 @@ class RescueMap {
   renderMarkers() {
     if (!this.map || !this.markersLayer) return;
     this.markersLayer.clearLayers();
-    this.linesLayer.clearLayers();
 
     const businesses = window.appState.getBusinesses();
     const diningRooms = window.appState.getDiningRooms();

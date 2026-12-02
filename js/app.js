@@ -87,6 +87,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const nombre = document.getElementById('reg-nombre').value.trim();
       const direccion = document.getElementById('reg-direccion').value.trim();
       const telefono = document.getElementById('reg-telefono').value.trim();
+      const lat = document.getElementById('reg-lat')?.value;
+      const lng = document.getElementById('reg-lng')?.value;
+      const ubicacionAproximada = (document.getElementById('reg-ubicacion-aprox')?.value || 'true') === 'true';
 
       if (!nombre || !direccion) {
         window.appUi.toast('Por favor completa el nombre y la dirección.', 'error');
@@ -99,7 +102,10 @@ document.addEventListener('DOMContentLoaded', () => {
           nombre,
           tipo: tipoNegocio,
           direccion,
-          telefono
+          telefono,
+          lat: lat || undefined,
+          lng: lng || undefined,
+          ubicacionAproximada
         });
         window.appState.switchUser('negocio', newBiz.id);
         window.appUi.toast(`¡Bienvenido! Negocio registrado correctamente.`, 'success');
@@ -113,7 +119,10 @@ document.addEventListener('DOMContentLoaded', () => {
           capacidadDisponibleKg: cap,
           capacidadMaxKg: cap + 15,
           direccion,
-          telefono
+          telefono,
+          lat: lat || undefined,
+          lng: lng || undefined,
+          ubicacionAproximada
         });
         window.appState.switchUser('comedor', newRoom.id);
         window.appUi.toast(`¡Bienvenido! Comedor comunitario registrado correctamente.`, 'success');
@@ -137,6 +146,73 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   });
+
+  // 7b. Geolocalización opcional en Registro
+  const geoBtn = document.getElementById('reg-use-geo-btn');
+  if (geoBtn) {
+    geoBtn.addEventListener('click', () => {
+      const geoStatus = document.getElementById('reg-geo-status');
+      const latInput = document.getElementById('reg-lat');
+      const lngInput = document.getElementById('reg-lng');
+      const aproxInput = document.getElementById('reg-ubicacion-aprox');
+
+      if (!navigator.geolocation) {
+        if (geoStatus) {
+          geoStatus.textContent = 'Tu navegador no soporta geolocalización. Se usará una ubicación aproximada en Managua.';
+        }
+        window.appUi.toast('Geolocalización no disponible en este navegador.', 'warning');
+        return;
+      }
+
+      geoBtn.disabled = true;
+      if (geoStatus) geoStatus.textContent = 'Solicitando permiso de ubicación al navegador...';
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude.toFixed(5);
+          const lng = pos.coords.longitude.toFixed(5);
+          if (latInput) latInput.value = lat;
+          if (lngInput) lngInput.value = lng;
+          if (aproxInput) aproxInput.value = 'false';
+          if (geoStatus) {
+            geoStatus.textContent = `✅ Ubicación detectada (${lat}, ${lng}).`;
+            geoStatus.className = 'form-hint geo-status-text geo-ok';
+          }
+          geoBtn.disabled = false;
+          window.appUi.toast('Ubicación actual capturada correctamente.', 'success');
+        },
+        (err) => {
+          if (latInput) latInput.value = '';
+          if (lngInput) lngInput.value = '';
+          if (aproxInput) aproxInput.value = 'true';
+          let msg = 'Permiso denegado o no disponible. Se usará una ubicación de referencia en Managua.';
+          if (err && err.code === 1) {
+            msg = 'Permiso de ubicación rechazado. No hay problema: se usará una ubicación de referencia en Managua.';
+          }
+          if (geoStatus) {
+            geoStatus.textContent = msg;
+            geoStatus.className = 'form-hint geo-status-text';
+          }
+          geoBtn.disabled = false;
+          window.appUi.toast('No se obtuvo la ubicación; se usará la referencia predeterminada.', 'info');
+        },
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+      );
+    });
+  }
+
+  // Limpiar error de declaración de inocuidad al marcar el checkbox
+  const declCheck = document.getElementById('pub-declaracion-inocuidad');
+  if (declCheck) {
+    declCheck.addEventListener('change', () => {
+      if (declCheck.checked) {
+        const err = document.getElementById('pub-declaracion-error');
+        const box = document.getElementById('pub-declaracion-box');
+        if (err) err.style.display = 'none';
+        if (box) box.classList.remove('has-error');
+      }
+    });
+  }
 
   // 8. Filtros de Historial
   const historySearch = document.getElementById('history-search-input');
